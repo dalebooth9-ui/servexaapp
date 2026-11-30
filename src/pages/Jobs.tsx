@@ -6,6 +6,8 @@ import { createInvoiceForJob } from "@/lib/createInvoiceForJob";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import PoImportDialog from "@/components/PoImportDialog";
+import PoBatchImportDialog from "@/components/jobs/PoBatchImportDialog";
+import { isBatchPoFile } from "@/lib/poBatchFiles";
 import TodaysDashboard from "@/components/TodaysDashboard";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -91,6 +93,8 @@ export default function Jobs() {
   const [jobs, setJobs] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [poBatchOpen, setPoBatchOpen] = useState(false);
+  const [poBatchFiles, setPoBatchFiles] = useState<File[]>([]);
   const [form, setForm, clearJobFormDraft] = useAutoSave("job-create-form", { name: "", reference_number: "", customer_po: "", customer_id: "", address: "", priority: "medium", category: "general", pressure_test_qty: 0, visual_qty: 0, other_qty: 0, other_service_type: "", due_date: "", allocated_days: "" });
   const [loading, setLoading] = useState(false);
   const [costingSheetFile, setCostingSheetFile] = useState<File | null>(null);
@@ -925,6 +929,12 @@ export default function Jobs() {
   const isPoAllowedFile = (name: string) => PO_ALLOWED_EXT.includes(name.slice(name.lastIndexOf(".")).toLowerCase());
 
   const addDialogFiles = (incoming: File[]) => {
+    if (incoming.some(isBatchPoFile)) {
+      setPoBatchFiles(incoming);
+      setDialogOpen(false);
+      setPoBatchOpen(true);
+      return;
+    }
     const valid: File[] = [];
     const rejected: string[] = [];
     for (const f of incoming) {
@@ -1720,6 +1730,12 @@ export default function Jobs() {
     const files = e.dataTransfer.files;
     if (files.length === 0) return;
 
+    if (Array.from(files).some(isBatchPoFile)) {
+      setPoBatchFiles(Array.from(files));
+      setPoBatchOpen(true);
+      return;
+    }
+
     // If a single PDF/Word file is dropped, offer PO import
     if (files.length === 1) {
       const f = files[0];
@@ -1755,7 +1771,7 @@ export default function Jobs() {
           <div className="flex flex-col items-center gap-2 text-primary">
             <FolderOpen className="h-10 w-10" />
             <p className="font-semibold">Drop a PDF / Word file to create a job from PO</p>
-            <p className="text-sm opacity-75">Or drop multiple files to import a folder</p>
+            <p className="text-sm opacity-75">PDFs and photos open a PO review list before any jobs are created</p>
           </div>
         </div>
       )}
@@ -1841,7 +1857,7 @@ export default function Jobs() {
                     <Sparkles className="h-4 w-4 shrink-0 text-primary" />
                     <span className="flex-1 min-w-[200px]">
                       {dialogParsedFiles.length === 0
-                        ? "Drop a file here or tap to choose — PDF, Word or photos of a purchase order. Multiple files combine into ONE job."
+                        ? "Drop purchase orders here — PDFs and photos open a batch review. Each file starts as its own PO."
                         : `${dialogParsedFiles.length} file(s) staged — drag thumbnails to reorder, then Extract.`}
                     </span>
                     <input
@@ -2907,6 +2923,7 @@ export default function Jobs() {
       />
 
       {/* PO Import Dialog */}
+      {poBatchOpen && <PoBatchImportDialog open={poBatchOpen} files={poBatchFiles} onOpenChange={setPoBatchOpen} onCreated={fetchJobs} />}
       <PoImportDialog
         open={poImportOpen}
         onOpenChange={setPoImportOpen}

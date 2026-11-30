@@ -1,5 +1,11 @@
 # Roadmap
 
+## Multi-PO drop
+- [ ] Shared office-only batch review from both Jobs drop areas; per-file progress and recoverable failures.
+- [ ] PO page-range splitting/merging, editable matches and duplicate warnings; no writes before confirmation.
+- [ ] Atomic company-scoped job/document creation with persistent retry keys and results links.
+- [ ] Help, focused tests, signed-in screen and creation/retry verification; do not publish.
+
 ## Blank hydrant sheet correction
 - [x] Removed blank-sheet Cabinet keys header without changing dry-riser paperwork; all eight hydrant template definitions used by tablet forms have no cabinet-key question.
 - [x] 47 tests passed; regenerated real-template blank sheet and both VFP-00302 PDFs inspected, larger centred logo/tagline readable at approximately 51% page width, one A4 each. Help updated; build OK 07:45:30 UTC. No publishing. Archived job has no live engineer-entry action, so tablet check used its field definitions and shared form rendering code.

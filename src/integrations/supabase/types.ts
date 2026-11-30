@@ -7917,6 +7917,65 @@ export type Database = {
         }
         Relationships: []
       }
+      po_import_commits: {
+        Row: {
+          created_at: string
+          created_by: string
+          job_id: string
+          org_id: string
+          payload: Json
+          request_id: string
+          source_key: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          job_id: string
+          org_id: string
+          payload: Json
+          request_id: string
+          source_key: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          job_id?: string
+          org_id?: string
+          payload?: Json
+          request_id?: string
+          source_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "po_import_commits_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "customer_job_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "po_import_commits_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "po_import_commits_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "po_import_commits_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organisations_safe"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       po_intake_rate_limit: {
         Row: {
           count: number
@@ -12570,6 +12629,15 @@ export type Database = {
           reference_number: string
           was_new: boolean
         }[]
+      }
+      confirm_po_import: {
+        Args: {
+          p_allow_duplicate?: boolean
+          p_payload: Json
+          p_request_id: string
+          p_source_key: string
+        }
+        Returns: Json
       }
       confirm_report_defect_suggestions: {
         Args: { _dismiss?: string[]; _items: Json; _response_id: string }
