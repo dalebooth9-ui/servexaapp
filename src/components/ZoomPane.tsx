@@ -69,6 +69,8 @@ export default function ZoomPane({
     return () => ro.disconnect();
   }, []);
 
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
   const clamp = (z: number) => Math.min(maxZoom, Math.max(minZoom, z));
 
   const applyZoom = (
@@ -85,8 +87,9 @@ export default function ZoomPane({
     const rect = outer.getBoundingClientRect();
     const fx = focusX ?? rect.width / 2;
     const fy = focusY ?? rect.height / 2;
-    const contentX = (outer.scrollLeft + fx) / zoom;
-    const contentY = (outer.scrollTop + fy) / zoom;
+    const contentX = (outer.scrollLeft + fx) / zoomRef.current;
+    const contentY = (outer.scrollTop + fy) / zoomRef.current;
+    zoomRef.current = nextZoom;
     setZoom(nextZoom);
     requestAnimationFrame(() => {
       if (!outer) return;
@@ -96,6 +99,7 @@ export default function ZoomPane({
   };
 
   const reset = () => {
+    zoomRef.current = 1;
     setZoom(1);
     requestAnimationFrame(() => {
       if (outerRef.current) {
@@ -105,15 +109,35 @@ export default function ZoomPane({
     });
   };
 
-  // Ctrl / ⌘ + wheel zoom, focused on the pointer.
-  const onWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+  // Ctrl / ⌘ + wheel (and trackpad pinch, which arrives as ctrl+wheel) zoom,
+  // focused on the pointer. Native non-passive listener so preventDefault
+  // stops the browser zooming/scrolling the page; zoom scales with delta size.
+  const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
+  wheelRef.current = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const rect = outerRef.current?.getBoundingClientRect();
-    const fx = rect ? e.clientX - rect.left : undefined;
-    const fy = rect ? e.clientY - rect.top : undefined;
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-    applyZoom(zoom * factor, fx, fy);
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+    applyZoom(
+      zoomRef.current * Math.exp(-dy * 0.0025),
+      rect ? e.clientX - rect.left : undefined,
+      rect ? e.clientY - rect.top : undefined,
+    );
+  };
+  useEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const handler = (e: WheelEvent) => wheelRef.current(e);
+    el.addEventListener("wheel", handler, { passive: false });
+    return () => el.removeEventListener("wheel", handler);
+  }, []);
+
+  // Double-click / double-tap toggles between fit and 2× at the pointer.
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const toggleAt = (clientX: number, clientY: number) => {
+    const rect = outerRef.current?.getBoundingClientRect();
+    if (zoomRef.current > 1.01) reset();
+    else applyZoom(2, rect ? clientX - rect.left : undefined, rect ? clientY - rect.top : undefined);
   };
 
   // Drag-to-pan (mouse/pen). Touch is handled via pinch below.
@@ -146,7 +170,7 @@ export default function ZoomPane({
       const rect = outer.getBoundingClientRect();
       pinch.current = {
         startDist: Math.hypot(dx, dy) || 1,
-        startZoom: zoom,
+        startZoom: zoomRef.current,
         focusX: (pts[0].x + pts[1].x) / 2 - rect.left,
         focusY: (pts[0].y + pts[1].y) / 2 - rect.top,
       };
@@ -154,7 +178,17 @@ export default function ZoomPane({
       return;
     }
 
-    if (e.pointerType === "touch") return; // single-finger scroll uses native
+    if (e.pointerType === "touch") {
+      const now = Date.now();
+      const prev = lastTap.current;
+      if (prev && now - prev.t < 300 && Math.hypot(prev.x - e.clientX, prev.y - e.clientY) < 30) {
+        lastTap.current = null;
+        toggleAt(e.clientX, e.clientY);
+      } else {
+        lastTap.current = { t: now, x: e.clientX, y: e.clientY };
+      }
+      return; // single-finger scroll uses native
+    }
     drag.current = {
       pointerId: e.pointerId,
       x: e.clientX,
@@ -242,6 +276,7 @@ export default function ZoomPane({
           className="h-7 gap-1 px-2 text-[11px]"
           onClick={reset}
           aria-label="Fit to width"
+          title="Fit to width / reset zoom"
         >
           <Maximize2 className="h-3.5 w-3.5" /> Fit
         </Button>
@@ -255,8 +290,9 @@ export default function ZoomPane({
         style={{
           cursor: canPan ? (drag.current ? "grabbing" : "grab") : "default",
           touchAction: "pan-x pan-y",
+          overscrollBehavior: "contain",
         }}
-        onWheel={onWheel}
+        onDoubleClick={(e) => toggleAt(e.clientX, e.clientY)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
