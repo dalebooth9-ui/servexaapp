@@ -19,7 +19,8 @@ const RULES: SlugRule[] = [
   { test: (p) => p === "/admin/error-log", slug: "error-log" },
 
   // Jobs includes office-only batch PO review from both PDF/photo drop areas;
-  // po-batch-import covers page grouping, matched records and idempotent retries.
+  // po-batch-import covers issuer/alias matching, site-owned customers, batch customer choices,
+  // closest suggestions/new-customer confirmation, quiet optional hints and idempotent retries.
   // Ready to invoice creates a draft attributed to the signed-in office user.
   { test: (p) => p === '/jobs/po-import', slug: 'po-batch-import' },
   { test: (p) => p === "/jobs", slug: "jobs" },

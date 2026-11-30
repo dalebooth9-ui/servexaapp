@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { matchJobCategory } from '../../../supabase/functions/_shared/matchJobCategory';
-import { blankPoRead, mergePoDrafts, splitPoDraft, poDuplicates, poKey, poReviewWarnings, retryPoRows, type PoDraft, type PoExistingJob, type PoPageRef, type PoRead } from '@/lib/poBatch';
+import { blankPoRead, mergePoDrafts, splitPoDraft, poDuplicates, poKey, poReviewWarnings, matchPoCustomer, poCustomerSuggestions, poCustomerKey, poSiteCustomer, applyPoCustomer, cleanPoDescription, retryPoRows, type PoDraft, type PoExistingJob, type PoPageRef, type PoRead } from '@/lib/poBatch';
 import { confirmPoRow, isBatchPoFile, preparePoSource, readPoSource, type PoSource, type PoResult } from '@/lib/poBatchFiles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,13 +33,15 @@ function RecordPicker({label,value,options,onChange,disabled}:{label:string;valu
 }
 
 export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:{open:boolean;files:File[];onOpenChange:(open:boolean)=>void;onCreated:()=>void}){
-  const {orgId,userRole}=useAuth();
+  const {orgId,userRole,user}=useAuth();
   const [sources,setSources]=useState<PoSource[]>([]), [rows,setRows]=useState<PoDraft[]>([]);
   const [lookups,setLookups]=useState<Lookups>(emptyLookups),[lookupError,setLookupError]=useState('');
   const [busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState('');
   const [results,setResults]=useState<PoResult[]|null>(null),[error,setError]=useState('');
   const [expanded,setExpanded]=useState<string|null>(null),[preview,setPreview]=useState<string|null>(null);
   const [splitPages,setSplitPages]=useState<PoPageRef[]>([]),[mergeTarget,setMergeTarget]=useState<Record<string,string>>({});
+  const [newCustomerRow,setNewCustomerRow]=useState<PoDraft|null>(null),[newCustomerName,setNewCustomerName]=useState(''),[newCustomerConfirmed,setNewCustomerConfirmed]=useState(false);
+  const newCustomerId=useRef(''),customerChoices=useRef<Record<string,string>>({});
   const input=useRef<HTMLInputElement>(null),active=useRef(false),sourceRef=useRef<PoSource[]>([]),lookupRef=useRef(emptyLookups);
   const updateSources=(value:PoSource[])=>{sourceRef.current=value;setSources(value);};
 
@@ -56,13 +58,14 @@ export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:
   }
   function makeRows(reads:PoRead[],source:PoSource,context:Lookups):PoDraft[]{
     return reads.map(read=>{
-      const customerHits=context.customers.filter(c=>poKey(c.name)===poKey(read.customer_name) && read.customer_name);
-      const customer=customerHits.length===1?customerHits[0]:undefined;
+      const remembered=customerChoices.current[poCustomerKey(read.customer_name)];
+      let customer=context.customers.find(c=>c.id===remembered)||matchPoCustomer(read.customer_name,context.customers,read.customer_aliases);
       const allowed=customer?context.sites.filter(s=>context.links.some(l=>l.customer_id===customer.id&&l.site_id===s.id)):context.sites;
       const siteHits=allowed.filter(s=>(read.site_name&&poKey(s.name)===poKey(read.site_name))||(read.address&&s.address&&poKey(s.address)===poKey(read.address))||(s.postcode&&poKey(read.address).includes(poKey(s.postcode))));
       const site=siteHits.length===1?siteHits[0]:undefined;
+      if(site&&!remembered)customer=poSiteCustomer(site.id,context.customers,context.links)||customer;
       const category=matchJobCategory(context.categories,[read.job_type,read.description]).slug||(context.categories.length?'':'general');
-      return {...read,id:crypto.randomUUID(),included:true,customer_id:customer?.id||'',site_id:site?.id||'',category,
+      return {...read,description:cleanPoDescription(read.description),id:crypto.randomUUID(),included:true,customer_id:customer?.id||'',site_id:site?.id||'',category,
         pages:Array.from({length:read.end_page-read.start_page+1},(_,i)=>({sourceId:source.id,page:read.start_page+i})),review_checked:false,allow_duplicate:false};
     });
   }
@@ -91,13 +94,44 @@ export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:
   }
   useEffect(()=>{
     if(!open||userRole!=='admin'||!orgId)return;
-    active.current=true;setRows([]);setResults(null);setError('');setExpanded(null);setBusy(true);
+    active.current=true;customerChoices.current={};setNewCustomerRow(null);setRows([]);setResults(null);setError('');setExpanded(null);setBusy(true);
     const next=files.map(file=>({id:crypto.randomUUID(),file,hash:'',pageImages:[],thumbnails:[],status:'waiting' as const}));updateSources(next);
     void loadLookups().then(context=>{if(active.current)void processFiles(next,context);}).catch(()=>{if(active.current){setLookupError('Customer, site or duplicate checks could not load. Retry checks before creating jobs.');setBusy(false);}});
     return ()=>{active.current=false;sourceRef.current.forEach(s=>s.thumbnails.forEach(URL.revokeObjectURL));};
   },[open,files,orgId,userRole]);
 
   function edit(id:string,values:Partial<PoDraft>){setRows(prev=>prev.map(r=>r.id===id?{...r,...values}:r));}
+  function chooseCustomer(row:PoDraft,id:string,all=false){
+    if(poCustomerKey(row.customer_name))customerChoices.current[poCustomerKey(row.customer_name)]=id;
+    if(all)rows.forEach(r=>{if(poCustomerKey(r.customer_name))customerChoices.current[poCustomerKey(r.customer_name)]=id;});
+    setRows(prev=>applyPoCustomer(prev,row,id,lookups.links,all));
+  }
+  function chooseSite(row:PoDraft,id:string){
+    const site=lookups.sites.find(s=>s.id===id),customer=poSiteCustomer(id,lookups.customers,lookups.links);
+    edit(row.id,{site_id:id,site_name:site?.name||row.site_name,address:site?[site.address,site.postcode].filter(Boolean).join(', '):row.address,
+      customer_id:customer?.id||row.customer_id,review_checked:false});
+  }
+  function openNewCustomer(row:PoDraft){
+    newCustomerId.current=crypto.randomUUID();setNewCustomerRow(row);setNewCustomerName(row.customer_name);setNewCustomerConfirmed(false);
+  }
+  async function saveNewCustomer(){
+    if(!orgId||!user||userRole!=='admin'||!newCustomerRow||!newCustomerName.trim()||busy)return;
+    setBusy(true);setError('');
+    try{
+      // Keep one id across retries, including a lost save reply. No jobs are created here.
+      const id=newCustomerId.current;
+      const {data:existing,error:readError}=await supabase.from('customers').select('id,name,archived_at').eq('org_id',orgId).eq('id',id).maybeSingle();
+      if(readError)throw readError;
+      let customer=existing;
+      if(!customer){
+        const {data,error}=await supabase.from('customers').insert({id,org_id:orgId,created_by:user.id,name:newCustomerName.trim()}).select('id,name,archived_at').single();
+        if(error)throw error;customer=data;
+      }
+      if(!customer||customer.archived_at)throw new Error('This customer is unavailable. Choose an active customer.');
+      const next={...lookupRef.current,customers:[...lookupRef.current.customers.filter(c=>c.id!==customer.id),customer]};
+      lookupRef.current=next;setLookups(next);chooseCustomer(newCustomerRow,customer.id);setNewCustomerRow(null);
+    }catch(e){setError(e instanceof Error?e.message:'Could not save the customer. Retry when connected.');}finally{setBusy(false);}
+  }
   async function addFiles(files:File[]){
     const accepted=files.filter(isBatchPoFile);if(accepted.length!==files.length)setError('Only PDF and photo files are accepted here. Use the separate Word or folder import for other files.');
     const next=accepted.map(file=>({id:crypto.randomUUID(),file,hash:'',pageImages:[],thumbnails:[],status:'waiting' as const}));
@@ -108,7 +142,7 @@ export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:
     catch(e){setError(e instanceof Error?e.message:'Source could not be opened');}finally{setBusy(false);}
   }
   const included=rows.filter(r=>r.included);
-  const blocked=included.some(r=>!r.description.trim()||!r.category||(!r.review_checked&&poReviewWarnings(r).length>0)||(!r.allow_duplicate&&poDuplicates(r,lookups.jobs,rows).length>0));
+  const blocked=included.some(r=>!r.description.trim()||!r.category||(!r.review_checked&&(poReviewWarnings(r).length>0||(!!r.site_id&&!!r.customer_name&&!!r.customer_id&&!poCustomerSuggestions(r.customer_name,lookups.customers.filter(c=>c.id===r.customer_id),r.customer_aliases).some(c=>c.score>=0.86))))||(!r.allow_duplicate&&poDuplicates(r,lookups.jobs,rows).length>0));
   async function create(selected:PoDraft[],retry=false){
     if(!orgId||busy)return;
     setBusy(true);setError('');setProgress(0);
@@ -141,15 +175,24 @@ export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:
         <div className="max-w-full min-w-0 overflow-x-auto"><table className="w-full min-w-[940px] text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="p-2">Include</th><th className="p-2">Source</th><th className="p-2">PO number</th><th className="p-2">Customer / Site</th><th className="p-2">Job type / Description</th><th className="p-2">Date / Value</th><th className="p-2">Review</th></tr></thead><tbody>{rows.map(row=>{
           const ref=row.pages[0],source=sources.find(s=>s.id===ref?.sourceId);
           const duplicates=poDuplicates(row,lookups.jobs,rows),warnings=poReviewWarnings(row);
+          const matchedCustomer=lookups.customers.find(c=>c.id===row.customer_id);
+          if(row.site_id&&matchedCustomer&&row.customer_name&&!poCustomerSuggestions(row.customer_name,[matchedCustomer],row.customer_aliases).some(c=>c.score>=0.86))warnings.push(`PO issuer: ${row.customer_name}; site's customer: ${matchedCustomer.name}. Check the customer and site.`);
           const sites=row.customer_id?lookups.sites.filter(s=>lookups.links.some(l=>l.customer_id===row.customer_id&&l.site_id===s.id)):lookups.sites;
           return <PoReviewRows key={row.id} row={row} busy={busy} expanded={expanded===row.id} source={source} page={ref?.page||1} sites={sites} customers={lookups.customers} categories={lookups.categories} duplicates={duplicates} warnings={warnings} otherRows={rows.filter(r=>r.id!==row.id)} target={mergeTarget[row.id]||''}
-            onEdit={values=>edit(row.id,values)} onExpand={()=>setExpanded(expanded===row.id?null:row.id)} onPreview={()=>{setPreview(row.id);setSplitPages([]);}} onTarget={value=>setMergeTarget(prev=>({...prev,[row.id]:value}))}
+            onCustomer={id=>chooseCustomer(row,id)} onApplyCustomer={()=>chooseCustomer(row,row.customer_id,true)} onNewCustomer={()=>openNewCustomer(row)} onSite={id=>chooseSite(row,id)} onEdit={values=>edit(row.id,values)} onExpand={()=>setExpanded(expanded===row.id?null:row.id)} onPreview={()=>{setPreview(row.id);setSplitPages([]);}} onTarget={value=>setMergeTarget(prev=>({...prev,[row.id]:value}))}
             onMerge={()=>{const other=rows.find(r=>r.id===mergeTarget[row.id]);if(!other)return;const merged=mergePoDrafts([row,other],crypto.randomUUID());setRows(prev=>prev.filter(r=>r.id!==row.id&&r.id!==other.id).concat(merged));setExpanded(merged.id);}}/>;
         })}</tbody></table></div>
         {!busy&&!rows.length&&!lookupError&&<p className="text-sm text-muted-foreground">No proposed jobs. Retry a file or enter its details manually.</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><div className="text-sm text-muted-foreground">{included.length} selected · {rows.length-included.length} skipped{blocked&&<p className="text-destructive">Check highlighted warnings, job types and descriptions before creating.</p>}</div><Button disabled={busy||!!lookupError||!included.length||blocked||sources.some(s=>s.status==='waiting'||s.status==='reading')} onClick={()=>void create(included)}>{busy?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Check className="mr-2 h-4 w-4"/>}Create {included.length} jobs</Button></div>
       </>}
       </>}
+    </DialogContent></Dialog>
+    <Dialog open={!!newCustomerRow} onOpenChange={value=>{if(!value&&!busy)setNewCustomerRow(null);}}><DialogContent><DialogHeader><DialogTitle>Create new customer</DialogTitle></DialogHeader>
+      <Label htmlFor="po-new-customer">Customer name</Label><Input id="po-new-customer" value={newCustomerName} maxLength={255} disabled={busy} onChange={e=>{setNewCustomerName(e.target.value);setNewCustomerConfirmed(false);}}/>
+      {poCustomerSuggestions(newCustomerName,lookups.customers).map(c=><Button key={c.id} variant="outline" disabled={busy} onClick={()=>{if(newCustomerRow)chooseCustomer(newCustomerRow,c.id);setNewCustomerRow(null);}}>Use customer {c.name}</Button>)}
+      <label className="flex gap-2 text-sm"><Checkbox checked={newCustomerConfirmed} disabled={busy} onCheckedChange={v=>setNewCustomerConfirmed(v===true)}/>I have checked the existing customers; this is a new customer.</label>
+      <p className="text-sm text-muted-foreground">Only the customer will be saved. Jobs stay in review until Create jobs.</p>
+      <div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={()=>setNewCustomerRow(null)}>Cancel</Button><Button disabled={busy||!newCustomerName.trim()||!newCustomerConfirmed} onClick={()=>void saveNewCustomer()}>Create customer</Button></div>
     </DialogContent></Dialog>
     <Dialog open={!!preview} onOpenChange={value=>{if(!value)setPreview(null);}}><DialogContent className="max-w-5xl w-[95vw] max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Source pages — {previewRow?.po_number||'Purchase order'}</DialogTitle></DialogHeader><div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{previewRefs.map(ref=>{
       const source=sources.find(s=>s.id===ref.sourceId),url=source?.thumbnails[ref.page-1];
@@ -158,17 +201,17 @@ export default function PoBatchImportDialog({open,files,onOpenChange,onCreated}:
   </>;
 }
 
-function PoReviewRows({row,busy,expanded,source,page,sites,customers,categories,duplicates,warnings,otherRows,target,onEdit,onExpand,onPreview,onTarget,onMerge}:{row:PoDraft;busy:boolean;expanded:boolean;source?:PoSource;page:number;sites:Site[];customers:Customer[];categories:Category[];duplicates:{id:string;label:string}[];warnings:string[];otherRows:PoDraft[];target:string;onEdit:(v:Partial<PoDraft>)=>void;onExpand:()=>void;onPreview:()=>void;onTarget:(v:string)=>void;onMerge:()=>void}){
+function PoReviewRows({row,busy,expanded,source,page,sites,customers,categories,duplicates,warnings,otherRows,target,onCustomer,onApplyCustomer,onNewCustomer,onSite,onEdit,onExpand,onPreview,onTarget,onMerge}:{row:PoDraft;busy:boolean;expanded:boolean;source?:PoSource;page:number;sites:Site[];customers:Customer[];categories:Category[];duplicates:{id:string;label:string}[];warnings:string[];otherRows:PoDraft[];target:string;onCustomer:(id:string)=>void;onApplyCustomer:()=>void;onNewCustomer:()=>void;onSite:(id:string)=>void;onEdit:(v:Partial<PoDraft>)=>void;onExpand:()=>void;onPreview:()=>void;onTarget:(v:string)=>void;onMerge:()=>void}){
   const thumb=source?.thumbnails[page-1];
   return <>
     <tr className={`border-b align-top ${!row.included?'opacity-50':''}`}>
       <td className="p-2"><Checkbox aria-label={`Include ${row.po_number||'purchase order'}`} checked={row.included} disabled={busy} onCheckedChange={checked=>onEdit({included:checked===true})}/></td>
       <td className="p-2 w-24"><Button variant="ghost" className="h-auto p-0 w-20" onClick={onPreview} disabled={busy} aria-label={`Preview ${row.po_number||'source pages'}`}>{thumb?<img src={thumb} className="h-20 w-16 object-contain border" alt="PO source thumbnail"/>:<Eye className="h-6 w-6"/>}</Button><p className="text-xs text-muted-foreground">{row.pages.length} page{row.pages.length===1?'':'s'}</p></td>
-      <td className="p-2 w-40"><Input aria-label="PO number" value={row.po_number} maxLength={150} disabled={busy} onChange={e=>onEdit({po_number:e.target.value,allow_duplicate:false,review_checked:false})}/></td>
-      <td className="p-2 min-w-48 space-y-2"><RecordPicker label="Customer" value={row.customer_id} options={customers} disabled={busy} onChange={id=>onEdit({customer_id:id,customer_name:customers.find(c=>c.id===id)?.name||row.customer_name,site_id:'',review_checked:false})}/><RecordPicker label="Site" value={row.site_id} options={sites.map(s=>({id:s.id,name:[s.name,s.postcode].filter(Boolean).join(' — ')}))} disabled={busy} onChange={id=>{const site=sites.find(s=>s.id===id);onEdit({site_id:id,site_name:site?.name||row.site_name,address:site?[site.address,site.postcode].filter(Boolean).join(', '):row.address,review_checked:false});}}/></td>
+      <td className="p-2 w-40 min-w-40"><Input aria-label="PO number" value={row.po_number} maxLength={150} disabled={busy} onChange={e=>onEdit({po_number:e.target.value,allow_duplicate:false,review_checked:false})}/></td>
+      <td className="p-2 min-w-48 space-y-2"><RecordPicker label="Customer" value={row.customer_id} options={customers} disabled={busy} onChange={onCustomer}/>{row.customer_id?<Button variant="ghost" size="sm" disabled={busy} onClick={onApplyCustomer}>Apply to all rows</Button>:<div className="space-y-1"><p className="text-xs text-muted-foreground">Read as: {row.customer_name||'No customer name read'}</p>{poCustomerSuggestions(row.customer_name,customers,row.customer_aliases).map(c=><Button key={c.id} size="sm" variant="outline" className="h-auto whitespace-normal text-left" disabled={busy} onClick={()=>onCustomer(c.id)}>Use customer {c.name}</Button>)}<Button size="sm" variant="ghost" disabled={busy} onClick={onNewCustomer}><Plus className="mr-1 h-3 w-3"/>Create new customer</Button></div>}<RecordPicker label="Site" value={row.site_id} options={sites.map(s=>({id:s.id,name:[s.name,s.postcode].filter(Boolean).join(' — ')}))} disabled={busy} onChange={onSite}/></td>
       <td className="p-2 min-w-56 space-y-2"><Select value={row.category||'__none'} disabled={busy} onValueChange={value=>onEdit({category:value==='__none'?'':value})}><SelectTrigger aria-label="Job type"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__none">Choose job type</SelectItem>{(categories.length?categories:[{slug:'general',name:'General'}]).map(c=><SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>)}</SelectContent></Select><Textarea aria-label="Job description" value={row.description} maxLength={10000} disabled={busy} rows={2} onChange={e=>onEdit({description:e.target.value})}/></td>
-      <td className="p-2 min-w-40 space-y-2"><UKDateInput aria-label="Required date" value={row.due_date} disabled={busy} onChange={event=>onEdit({due_date:event.target.value})}/><Input aria-label="PO value" type="number" min="0" max="999999999" step="0.01" placeholder="Value not stated" value={row.value??''} disabled={busy} onChange={e=>onEdit({value:e.target.value===''?null:Number(e.target.value)})}/><Input aria-label="Currency" placeholder="Currency" maxLength={10} value={row.currency} disabled={busy} onChange={e=>onEdit({currency:e.target.value})}/></td>
-      <td className="p-2 min-w-48"><Badge variant={warnings.length?'outline':'secondary'}>{Math.round(row.confidence*100)}% confidence</Badge>{warnings.map((w,i)=><p key={i} className="text-xs text-destructive mt-1">{w}</p>)}{duplicates.map(d=><p key={d.id} className="text-xs text-destructive mt-1">Possible duplicate: {d.label}</p>)}{warnings.length>0&&<label className="flex gap-2 items-start text-xs mt-2"><Checkbox disabled={busy} checked={row.review_checked} onCheckedChange={v=>onEdit({review_checked:v===true})}/>Details checked</label>}{duplicates.length>0&&<label className="flex gap-2 items-start text-xs mt-2"><Checkbox disabled={busy} checked={row.allow_duplicate} onCheckedChange={v=>onEdit({allow_duplicate:v===true})}/>Create despite duplicate warning</label>}<Button variant="ghost" size="sm" disabled={busy} onClick={onExpand}><Search className="mr-1 h-3 w-3"/>{expanded?'Hide details':'Edit details'}</Button></td>
+      <td className="p-2 min-w-40 space-y-2"><UKDateInput aria-label="Required date" value={row.due_date} disabled={busy} onChange={event=>onEdit({due_date:event.target.value})}/>{!row.due_date&&<p className="text-xs text-muted-foreground">No delivery date stated</p>}<Input aria-label="PO value" type="number" min="0" max="999999999" step="0.01" placeholder="Value not stated" value={row.value??''} disabled={busy} onChange={e=>onEdit({value:e.target.value===''?null:Number(e.target.value)})}/><Input aria-label="Currency" placeholder="Currency" maxLength={10} value={row.currency} disabled={busy} onChange={e=>onEdit({currency:e.target.value})}/></td>
+      <td className="p-2 min-w-48"><Badge variant="outline" className={!warnings.length&&!duplicates.length?'border-success text-success':''}>{!warnings.length&&!duplicates.length?<><Check className="mr-1 h-3 w-3"/>Matched · </>:null}{Math.round(row.confidence*100)}% confidence</Badge>{warnings.map((w,i)=><p key={i} className="text-xs text-destructive mt-1">{w}</p>)}{duplicates.map(d=><p key={d.id} className="text-xs text-destructive mt-1">Possible duplicate: {d.label}</p>)}{warnings.length>0&&<label className="flex gap-2 items-start text-xs mt-2"><Checkbox disabled={busy} checked={row.review_checked} onCheckedChange={v=>onEdit({review_checked:v===true})}/>Details checked</label>}{duplicates.length>0&&<label className="flex gap-2 items-start text-xs mt-2"><Checkbox disabled={busy} checked={row.allow_duplicate} onCheckedChange={v=>onEdit({allow_duplicate:v===true})}/>Create despite duplicate warning</label>}<Button variant="ghost" size="sm" disabled={busy} onClick={onExpand}><Search className="mr-1 h-3 w-3"/>{expanded?'Hide details':'Edit details'}</Button></td>
     </tr>
     {expanded&&<tr className="border-b bg-muted/30"><td colSpan={7} className="p-4"><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"><div><Label>Customer name as written</Label><Input value={row.customer_name} maxLength={255} disabled={busy} onChange={e=>onEdit({customer_name:e.target.value})}/></div><div><Label>Site name as written</Label><Input value={row.site_name} maxLength={255} disabled={busy} onChange={e=>onEdit({site_name:e.target.value})}/></div><div className="sm:col-span-2"><Label>Work address</Label><Input value={row.address} maxLength={1000} disabled={busy} onChange={e=>onEdit({address:e.target.value})}/></div><div className="sm:col-span-2"><Label>Instructions / notes</Label><Textarea value={row.notes} maxLength={10000} disabled={busy} onChange={e=>onEdit({notes:e.target.value})}/></div><div><Label>Combine with</Label><Select value={target||'__none'} onValueChange={onTarget} disabled={busy}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="__none">Choose another row</SelectItem>{otherRows.map(r=><SelectItem key={r.id} value={r.id}>{r.po_number||r.description.slice(0,60)||'Untitled PO'}</SelectItem>)}</SelectContent></Select><Button size="sm" variant="outline" disabled={busy||!target||target==='__none'} onClick={onMerge} className="mt-2"><Merge className="mr-2 h-3 w-3"/>Combine rows</Button></div><div className="flex items-end"><Button size="sm" variant="outline" disabled={busy} onClick={onPreview}><Scissors className="mr-2 h-3 w-3"/>Preview / split pages</Button></div></div></td></tr>}
   </>;

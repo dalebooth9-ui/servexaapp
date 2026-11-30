@@ -1,5 +1,11 @@
 # Roadmap
 
+## PO customer review correction
+- [x] Letterhead/printed-alias matching, unique site-owned customer with issuer-conflict check, remembered issuer choices, top-three suggestions, Apply to all and explicit duplicate-aware new-customer confirmation.
+- [x] Quiet optional blank-date hints, essential-only truncated reference warnings, green matched state and boilerplate-free works descriptions.
+- [x] Help updated; 40 tests passed. Six actual extracted readings replayed on desktop/phone with isolated customer writes, site conflict, remembered choices, Apply to all, green state and new-customer confirmation/readback verified; no runtime errors. Revised real AI reader verified on a neutral letterhead photo. No publishing or existing customer changes.
+- [ ] Original six-page scanned PDF reread and live office creation: original file not available in uploads; requester account remains engineer-only. Physical phone checks unavailable.
+
 ## Multi-PO drop
 - [x] Shared office-only batch review from both Jobs drop areas; per-file progress and recoverable failures.
 - [x] PO page-range splitting/merging, editable matches and duplicate warnings; no writes before confirmation.
