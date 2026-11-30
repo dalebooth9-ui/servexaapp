@@ -4881,6 +4881,8 @@ export type Database = {
       job_categories: {
         Row: {
           created_at: string
+          group_name: string | null
+          group_position: number | null
           id: string
           name: string
           org_id: string
@@ -4891,6 +4893,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          group_name?: string | null
+          group_position?: number | null
           id?: string
           name: string
           org_id?: string
@@ -4901,6 +4905,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          group_name?: string | null
+          group_position?: number | null
           id?: string
           name?: string
           org_id?: string
