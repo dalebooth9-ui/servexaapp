@@ -1,4 +1,5 @@
 import { updateJobStatus } from "@/lib/jobStatusUpdate";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { isQueued, readQueue } from "@/lib/reportReview";
 import { useLookAlike, LookAlikeNotice, findExistingLookAlike } from "@/components/shared/LookAlikeNotice";
 import JobDeleteDialog from "@/components/jobs/JobDeleteDialog";
@@ -1991,9 +1992,7 @@ export default function Jobs() {
                     <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {categories.map((c) => (
-                          <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>
-                        ))}
+                        <JobTypeOptions types={categories as any} />
                       </SelectContent>
                     </Select>
                   </div>
@@ -2893,9 +2892,7 @@ export default function Jobs() {
                 <Select value={fileDropNewJobForm.category} onValueChange={(v) => setFileDropNewJobForm((f) => ({ ...f, category: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>
-                    ))}
+                    <JobTypeOptions types={categories as any} />
                   </SelectContent>
                 </Select>
               </div>

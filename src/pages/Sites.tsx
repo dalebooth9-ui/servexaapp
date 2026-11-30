@@ -1,4 +1,5 @@
 import MapAddress from "@/components/MapAddress";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import QuickAddSiteDialog from "@/components/sites/QuickAddSiteDialog";
@@ -1756,9 +1757,7 @@ export default function Sites() {
                   <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">— None —</SelectItem>
-                    {jobCategories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.slug}>{cat.name}</SelectItem>
-                    ))}
+                    <JobTypeOptions types={jobCategories as any} />
                   </SelectContent>
                 </Select>
               </div>

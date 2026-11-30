@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Plus, Trash2, Pencil, Check, X, Tags } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { jobTypeGroupOf } from "@/lib/jobTypeGroups";
 
 export default function JobCategorySettings() {
   const { categories, loading, refetch } = useJobCategories();
@@ -28,6 +29,12 @@ export default function JobCategorySettings() {
       .update({ print_template_id: templateId === "auto" ? null : templateId } as any).eq("id", id);
     if (error) toast({ title: "Error", description: error.message, variant: "destructive" });
     else { toast({ title: "Print template saved" }); refetch(); }
+  };
+
+  const saveGrouping = async (id: string, patch: { group_name?: string | null; group_position?: number | null }) => {
+    const { error } = await supabase.from("job_categories" as any).update(patch as any).eq("id", id);
+    if (error) toast({ title: "Couldn't save grouping", description: error.message, variant: "destructive" });
+    else refetch();
   };
 
   const toSlug = (name: string) =>
@@ -105,7 +112,7 @@ export default function JobCategorySettings() {
           <CardTitle className="text-lg">Job Categories</CardTitle>
         </div>
         <CardDescription>
-          Manage the categories available when creating or filtering jobs.
+          Manage the job types available when creating or filtering jobs. Dropdowns group related types automatically; type a Group or an Order in group to override.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -128,6 +135,8 @@ export default function JobCategorySettings() {
                 <TableHead className="w-10">#</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Slug</TableHead>
+                <TableHead>Group</TableHead>
+                <TableHead className="w-24">Order in group</TableHead>
                 <TableHead>Print template</TableHead>
                 <TableHead className="w-20" />
               </TableRow>
@@ -154,6 +163,29 @@ export default function JobCategorySettings() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-xs font-mono">
                     {editingId === cat.id ? toSlug(editingName || cat.name) : cat.slug}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      key={`g-${cat.id}-${cat.group_name ?? ""}`}
+                      aria-label={`Group for ${cat.name}`}
+                      defaultValue={cat.group_name ?? ""}
+                      placeholder={`Automatic: ${jobTypeGroupOf({ ...cat, group_name: null }, categories)}`}
+                      maxLength={60}
+                      className="h-8 w-44 text-xs"
+                      onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== (cat.group_name ?? null)) saveGrouping(cat.id, { group_name: v }); }}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      key={`p-${cat.id}-${cat.group_position ?? ""}`}
+                      aria-label={`Order in group for ${cat.name}`}
+                      type="number"
+                      min={1}
+                      defaultValue={cat.group_position ?? ""}
+                      placeholder="Auto"
+                      className="h-8 w-20 text-xs"
+                      onBlur={(e) => { const n = e.target.value === "" ? null : Math.max(1, Math.round(Number(e.target.value))); if (n !== (cat.group_position ?? null)) saveGrouping(cat.id, { group_position: Number.isFinite(n as number) ? n : null }); }}
+                    />
                   </TableCell>
                   <TableCell>
                     <Select value={(cat as any).print_template_id || "auto"} onValueChange={(v) => setPrintTemplate(cat.id, v)}>

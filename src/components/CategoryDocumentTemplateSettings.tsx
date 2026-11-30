@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileText, Plus, Trash2, Upload, Loader2, FolderOpen, ExternalLink, Printer, Download, MoreVertical } from "lucide-react";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { useJobCategories } from "@/hooks/useJobCategories";
 import { useIsMobile } from "@/hooks/use-mobile";
 import BlankTemplatePdfExport, { type BlankTemplatePdfExportHandle } from "./BlankTemplatePdfExport";
@@ -279,9 +280,7 @@ export default function CategoryDocumentTemplateSettings() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Select category…</SelectItem>
-                  {categories.map((c) => (
-                    <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>
-                  ))}
+                  <JobTypeOptions types={categories} />
                 </SelectContent>
               </Select>
             </div>

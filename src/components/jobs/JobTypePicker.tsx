@@ -1,4 +1,5 @@
 import { useState } from "react";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export default function JobTypePicker({ job, onChanged, compact }: Props) {
             <SelectValue placeholder="Choose job type" />
           </SelectTrigger>
           <SelectContent>
-            {own.map((c) => <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>)}
+            <JobTypeOptions types={own} />
           </SelectContent>
         </Select>
         {job.category_suggestion === "suggested" && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">Suggested from PO</Badge>}

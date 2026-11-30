@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -872,11 +873,7 @@ export default function EditTemplateDialog({ open, onOpenChange, template, onSav
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">None</SelectItem>
-                            {jobCategories.map((c) => (
-                              <SelectItem key={c.slug} value={c.slug}>
-                                {c.name}
-                              </SelectItem>
-                            ))}
+                            <JobTypeOptions types={jobCategories as any} />
                           </SelectContent>
                         </Select>
                       </div>
@@ -894,11 +891,7 @@ export default function EditTemplateDialog({ open, onOpenChange, template, onSav
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">All job types</SelectItem>
-                            {jobCategories.map((c) => (
-                              <SelectItem key={c.slug} value={c.slug}>
-                                {c.name}
-                              </SelectItem>
-                            ))}
+                            <JobTypeOptions types={jobCategories as any} />
                           </SelectContent>
                         </Select>
                       </div>

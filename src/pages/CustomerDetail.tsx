@@ -1,4 +1,5 @@
 import MapAddress from "@/components/MapAddress";
+import JobTypeOptions from "@/components/jobs/JobTypeOptions";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { InviteCustomerPortalDialog } from "@/components/settings/InviteCustomerPortalDialog";
 
@@ -1523,9 +1524,7 @@ export default function CustomerDetail() {
                 <Select value={manualJobForm.category} onValueChange={(v) => setManualJobForm({ ...manualJobForm, category: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>
-                    ))}
+                    <JobTypeOptions types={categories as any} />
                   </SelectContent>
                 </Select>
               </div>
@@ -1589,9 +1588,7 @@ export default function CustomerDetail() {
                 <Select value={jobDropForm.category} onValueChange={(v) => setJobDropForm({ ...jobDropForm, category: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.slug} value={c.slug}>{c.name}</SelectItem>
-                    ))}
+                    <JobTypeOptions types={categories as any} />
                   </SelectContent>
                 </Select>
               </div>
