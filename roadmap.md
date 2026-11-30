@@ -1,10 +1,11 @@
 # Roadmap
 
 ## Multi-PO drop
-- [ ] Shared office-only batch review from both Jobs drop areas; per-file progress and recoverable failures.
-- [ ] PO page-range splitting/merging, editable matches and duplicate warnings; no writes before confirmation.
-- [ ] Atomic company-scoped job/document creation with persistent retry keys and results links.
-- [ ] Help, focused tests, signed-in screen and creation/retry verification; do not publish.
+- [x] Shared office-only batch review from both Jobs drop areas; per-file progress and recoverable failures.
+- [x] PO page-range splitting/merging, editable matches and duplicate warnings; no writes before confirmation.
+- [x] Atomic company-scoped job/document creation with persistent retry keys and results links.
+- [x] Help and 29 focused tests; real AI split a fictional two-PO PDF. Desktop/581px screens checked with simulated office permissions and isolated PostgreSQL: 12 files, combine/split, two jobs/two own-page documents, lost-reply retry still two jobs/two documents. No publishing or live jobs changed.
+- [ ] Live office end-to-end and real scanned/photo extraction quality: requester has engineer/platform-admin roles only and test-account creation failed; HEIC device support and physical-device checks unavailable.
 
 ## Blank hydrant sheet correction
 - [x] Removed blank-sheet Cabinet keys header without changing dry-riser paperwork; all eight hydrant template definitions used by tablet forms have no cabinet-key question.

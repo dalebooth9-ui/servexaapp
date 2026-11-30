@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { renderPdfToJpegFilesDetailed } from '@/lib/pdfToImages';
 import { safePoGroups, sourcePageIdentity, type PoRead, type PoDraft } from './poBatch';
 
-export interface PoSource { id:string; file:File; hash:string; pageImages:File[]; thumbnails:string[]; status:'waiting'|'reading'|'ready'|'failed'; error?:string }
+export interface PoSource { id:string; file:File; hash:string; pageImages:File[]; thumbnails:string[]; status:'waiting'|'reading'|'ready'|'failed'|'skipped'; error?:string }
 export interface PoResult { row:PoDraft; status:'created'|'skipped'|'failed'; job_id?:string; reference_number?:string; error?:string; reused?:boolean }
 export async function sha256(bytes:ArrayBuffer):Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');
@@ -21,6 +21,7 @@ async function normaliseImage(file:File):Promise<File> {
   if(!blob)throw new Error('Could not prepare photo');return new File([blob],file.name.replace(/\.[^.]+$/,'.jpg'),{type:'image/jpeg'});
 }
 export async function preparePoSource(source:PoSource):Promise<PoSource> {
+  if(!isBatchPoFile(source.file))throw new Error('This file is not a PDF or supported photo. Skip it or use the separate document import.');
   if(source.thumbnails.length)return source;
   if(source.file.size>25*1024*1024)throw new Error('This file exceeds 25 MB. Use a smaller copy.');
   const hash=await sha256(await source.file.arrayBuffer());

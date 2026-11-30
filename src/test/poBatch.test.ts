@@ -14,6 +14,7 @@ describe('PO page boundaries',()=>{
 describe('PO duplicate warnings',()=>{
  it('matches existing PO numbers ignoring case and punctuation',()=>{expect(poDuplicates(draft(),[job()],[])).toEqual([{id:'existing',label:'JOB-1'}]);});
  it('warns against another included batch row',()=>{expect(poDuplicates(draft(),[],[draft('two','po 123')])).toHaveLength(1);});
+ it('warns before creating two batch jobs for the same customer and site',()=>{expect(poDuplicates(draft(),[],[draft('two','PO-456')])).toHaveLength(1);});
  it('ignores unticked batch rows and archived jobs',()=>{expect(poDuplicates(draft(),[job({status:'archived'})],[{...draft('two'),included:false}])).toEqual([]);});
  it('warns for the same customer/site within 90 days, not another customer',()=>{const now=new Date('2026-11-30');expect(poDuplicates(draft('one',''),[job({customer_id:'customer',site_id:'site',customer_po:null})],[],now)).toHaveLength(1);expect(poDuplicates(draft('one',''),[job()],[],now)).toHaveLength(0);});
 });

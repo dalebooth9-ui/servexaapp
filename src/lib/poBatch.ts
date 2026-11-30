@@ -58,7 +58,8 @@ export function poDuplicates(row: PoDraft, jobs: PoExistingJob[], peers: PoDraft
   const existing=jobs.filter(j=>!['archived','rejected'].includes(j.status) &&
     ((key && poKey(j.customer_po||'')===key) || (row.customer_id && j.customer_id===row.customer_id && Date.parse(j.created_at)>=recent &&
       ((row.site_id && j.site_id===row.site_id) || (address && poKey(j.address||'')===address)))));
-  const batch=peers.filter(r=>r.id!==row.id && r.included && key && poKey(r.po_number)===key);
+  const batch=peers.filter(r=>r.id!==row.id && r.included && ((key && poKey(r.po_number)===key) ||
+    (row.customer_id && r.customer_id===row.customer_id && ((row.site_id && r.site_id===row.site_id) || (address && poKey(r.address)===address)))));
   return [...existing.map(j=>({id:j.id,label:j.reference_number})), ...batch.map(r=>({id:r.id,label:`Another row: ${r.po_number}`}))];
 }
 
