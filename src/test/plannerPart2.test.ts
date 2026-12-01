@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { callAheadLabel, jobFlagLines } from "@/lib/jobFlags";
 import { DEFAULT_JOB_TAGS, isTagHighlighted } from "@/lib/plannerConfig";
-import { findClashes, clashForNew } from "@/lib/plannerClash";
 import { matchSite, matchEngineer, toDrafts, draftProblem } from "@/lib/plannerImport";
 import { buildWeeklySheetRows, type WeeklySheetInput } from "@/lib/weeklySheet";
 
@@ -22,23 +21,6 @@ describe("tags", () => {
   it("a Remedial tag shades the weekly sheet row", () => {
     const base: WeeklySheetInput = { date: "2026-07-13", engineerId: "e", engineerName: "D", company: "ABCA", siteName: "S", siteAddress: "", postcode: "", jobName: "x1 sprinkler cap", pressureQty: 0, visualQty: 0, otherQty: 0, otherType: null, priority: "normal", isRemedial: false, jobType: "", po: null, scheduleNotes: null, access: null, tags: ["remedial"] };
     expect(buildWeeklySheetRows([base])[0].highlight).toBe(true);
-  });
-});
-
-describe("clash warnings", () => {
-  const jobs = [{ id: "j1", site_id: "s", site_name: "1 Example Street", job_type: "service" }, { id: "j2", site_id: "s", site_name: "1 Example Street", job_type: "service" }];
-  const name = (id: string) => (id === "m" ? "Sam" : "Jo");
-  it("same site, same day, two engineers", () => {
-    const c = findClashes([{ id: "a", job_id: "j1", engineer_id: "d", schedule_date: "2026-11-26" }, { id: "b", job_id: "j1", engineer_id: "m", schedule_date: "2026-11-26" }], jobs, name);
-    expect(c.get("a")).toBe("1 Example Street is already booked for Sam on 26/11");
-  });
-  it("same site and job type twice in a week", () => {
-    expect(clashForNew({ job_id: "j2", engineer_id: "d", schedule_date: "2026-11-27" }, [{ id: "b", job_id: "j1", engineer_id: "m", schedule_date: "2026-11-24" }], jobs, name)).toContain("Sam on 24/11");
-  });
-  it("different weeks don't warn, and a deliberate two-engineer job is skipped", () => {
-    expect(clashForNew({ job_id: "j2", engineer_id: "d", schedule_date: "2026-12-02" }, [{ id: "b", job_id: "j1", engineer_id: "m", schedule_date: "2026-11-24" }], jobs, name)).toBeNull();
-    const ok = jobs.map((j) => ({ ...j, two_engineer_ok: true }));
-    expect(findClashes([{ id: "a", job_id: "j1", engineer_id: "d", schedule_date: "2026-11-26" }, { id: "b", job_id: "j1", engineer_id: "m", schedule_date: "2026-11-26" }], ok, name).size).toBe(0);
   });
 });
 

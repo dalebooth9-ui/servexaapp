@@ -231,10 +231,11 @@ function DraggableScheduleCard({ entry, job, engineerName, dayIndex, dayCount, i
     data: { type: "scheduled", entry, job },
     disabled: !isAdmin,
   });
-  const { clashes, onMarkTwoEngineer } = usePlannerExtras();
+  const { clashes, hints, onMarkTwoEngineer } = usePlannerExtras();
   const { config: plannerConfig, on: plannerOn } = usePlannerConfig();
   if (!job) return null;
   const clash = clashes.get(entry.id);
+  const bookingHint = hints?.get(entry.id);
   const flags = jobFlagLines(job as any, { po: true }).filter((l) => plannerOn("flags") || l.startsWith("PO "));
   return (
     <HoverCard openDelay={200} closeDelay={250}>
@@ -273,6 +274,7 @@ function DraggableScheduleCard({ entry, job, engineerName, dayIndex, dayCount, i
         {entry.notes && <div className="break-words">{entry.notes}</div>}
         <TagChips tags={(job as any).tags} />
         {flags.map((l) => <div key={l} className="font-medium text-primary break-words">{l}</div>)}
+        {bookingHint && isAdmin && <div className="text-muted-foreground">{bookingHint}</div>}
         {clash && isAdmin && <div className="rounded border border-amber-500/40 bg-amber-500/10 p-1.5 text-amber-800 dark:text-amber-200">
           {clash}
           {onMarkTwoEngineer && <Button size="sm" variant="link" className="h-5 px-1 text-[11px]" onClick={() => onMarkTwoEngineer(job.id)}>Mark as two-engineer job</Button>}

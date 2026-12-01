@@ -45,7 +45,7 @@ export default function JobPlanningCard({ job, onSaved }: { job: any; onSaved?: 
       <CardContent className="space-y-4">
         {(on("flags") || on("tags") || on("clash")) && <>
         {(on("flags") || on("tags")) && <JobFlagsFields value={v} onChange={setV} idPrefix="jp" />}
-        {on("clash") && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={two} onChange={(e) => setTwo(e.target.checked)} />Deliberate two-engineer job (no double-booking warning)</label>}
+        {on("clash") && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={two} onChange={(e) => setTwo(e.target.checked)} />Deliberate two-engineer job (allow duplicate asset booking)</label>}
         <Button size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
         </>}
         {on("followUps") && <div className="border-t pt-3 space-y-2">

@@ -36,7 +36,7 @@ import { usePlannerConfig } from "@/hooks/usePlannerConfig";
 import PlannerImportDialog from "@/components/planner/PlannerImportDialog";
 import { PlannerExtrasContext } from "@/components/planner/PlannerExtrasContext";
 import JobFlagsFields, { emptyFlags, flagsFromJob, flagsToUpdate, type JobFlagsValue } from "@/components/jobs/JobFlagsFields";
-import { findClashes, clashForNew, type ClashJob } from "@/lib/plannerClash";
+import { linkedBookingAssets, findClashes, findBookingHints, clashForNew, hintForNew, type ClashJob } from "@/lib/plannerClash";
 import { targetMonthValue, provisionalLabel } from "@/lib/lookAhead";
 
 const NOTE_COLORS = [
@@ -329,7 +329,7 @@ export default function WeeklyPlanner() {
       const rowLimit = view === "month" ? 500 : 200;
       const [engRolesRes, jobsRes, schedRes, sitesRes, adhocRangeRes, adhocUnallocRes] = await Promise.all([
         supabase.from("user_roles").select("user_id").eq("role", "engineer"),
-        supabase.from("jobs").select("id, name, reference_number, status, priority, category, customer, customer_id, address, site_id, pressure_test_qty, visual_qty, other_qty, other_service_type, due_date, created_at, job_type, customer_po, tags, time_window, call_ahead_minutes, access_contact_name, access_contact_phone, access_notes, two_engineer_ok, sites(name, address, postcode), customers(id, name)").in("status", ["active", "scheduled", "revisit", "in_progress", "awaiting_parts", "on_hold", "requires_revisit", "pending_review"]),
+        supabase.from("jobs").select("id, name, reference_number, status, priority, category, customer, customer_id, address, site_id, asset_id, job_risers(asset_id, selected), job_sheet_responses(responses), sprinkler_reports(system_id), pressure_test_qty, visual_qty, other_qty, other_service_type, due_date, created_at, job_type, customer_po, tags, time_window, call_ahead_minutes, access_contact_name, access_contact_phone, access_notes, two_engineer_ok, sites(name, address, postcode), customers(id, name)").in("status", ["active", "scheduled", "revisit", "in_progress", "awaiting_parts", "on_hold", "requires_revisit", "pending_review"]),
         supabase.from("job_schedule").select("*").gte("schedule_date", rangeStart).lte("schedule_date", rangeEnd).limit(rowLimit),
         supabase.from("sites").select("id, name, address, postcode").order("name"),
         supabase.from("planner_adhoc_entries").select("*").gte("schedule_date", rangeStart).lte("schedule_date", rangeEnd),
@@ -738,14 +738,18 @@ export default function WeeklyPlanner() {
   };
 
   // Add entry
-  const clashJobs: ClashJob[] = useMemo(() => jobs.map((j: any) => ({ id: j.id, site_id: j.site_id, site_name: j.site?.name || j.address || "This site", job_type: j.job_type || j.category || "", two_engineer_ok: j.two_engineer_ok })), [jobs]);
+  const clashJobs: ClashJob[] = useMemo(() => jobs.map((j: any) => ({ id: j.id, site_id: j.site_id, site_name: j.site?.name || j.address || "This site", job_type: j.job_type || j.category || "", two_engineer_ok: j.two_engineer_ok, time_window: j.time_window, asset_id: j.asset_id, asset_ids: linkedBookingAssets(j) })), [jobs]);
   const engNameOf = useCallback((id: string) => engineers.find((e) => e.user_id === id)?.full_name || "another engineer", [engineers]);
-  const clashes = useMemo(() => (isAdmin && plannerOn("clash") ? findClashes(schedule, clashJobs, engNameOf) : new Map<string, string>()), [isAdmin, schedule, clashJobs, engNameOf]);
+  const clashes = useMemo(() => (isAdmin && plannerOn("clash") ? findClashes(schedule, clashJobs, engNameOf) : new Map<string, string>()), [isAdmin, schedule, clashJobs, engNameOf, plannerOn]);
+  const bookingHints = useMemo(() => (isAdmin && plannerOn("clash") ? findBookingHints(schedule, clashJobs, engNameOf) : new Map<string, string>()), [isAdmin, schedule, clashJobs, engNameOf, plannerOn]);
   const addClash = useMemo(() => {
     if (!plannerOn("clash") || addMode !== "day" || !addJobId || !addEngineerId || !addDay) return null;
-    const cj = addSiteId ? clashJobs.map((j) => (j.id === addJobId ? { ...j, site_id: addSiteId, site_name: sites.find((x) => x.id === addSiteId)?.name || j.site_name } : j)) : clashJobs;
+    const currentJobs = addFlagsOpen && plannerOn("flags") ? clashJobs.map((j) => j.id === addJobId ? { ...j, time_window: addFlags.time_window } : j) : clashJobs;
+    const cj = addSiteId ? currentJobs.map((j) => (j.id === addJobId ? { ...j, site_id: addSiteId, site_name: sites.find((x) => x.id === addSiteId)?.name || j.site_name } : j)) : currentJobs;
     return clashForNew({ job_id: addJobId, engineer_id: addEngineerId, schedule_date: addDay }, schedule, cj, engNameOf);
-  }, [addMode, addJobId, addEngineerId, addDay, addSiteId, schedule, clashJobs, engNameOf, sites, plannerOn]);
+  }, [addMode, addJobId, addEngineerId, addDay, addSiteId, schedule, clashJobs, engNameOf, sites, plannerOn, addFlagsOpen, addFlags.time_window]);
+  const addHint = !addClash && plannerOn("clash") && addMode === "day" && addJobId && addEngineerId && addDay
+    ? hintForNew({ job_id: addJobId, engineer_id: addEngineerId, schedule_date: addDay }, schedule, clashJobs.map((j) => j.id === addJobId ? { ...j, time_window: addFlagsOpen && plannerOn("flags") ? addFlags.time_window : j.time_window, site_name: sites.find((s) => s.id === addSiteId)?.name || j.site_name } : j), engNameOf) : null;
   const markTwoEngineer = useCallback(async (jobId: string) => {
     const { error } = await supabase.from("jobs").update({ two_engineer_ok: true } as any).eq("id", jobId);
     if (error) toast({ title: "Not saved", description: error.message, variant: "destructive" });
@@ -1136,7 +1140,7 @@ export default function WeeklyPlanner() {
       )}
 
       {/* View Tabs */}
-      <PlannerExtrasContext.Provider value={{ clashes, onMarkTwoEngineer: isAdmin ? markTwoEngineer : undefined }}>
+      <PlannerExtrasContext.Provider value={{ clashes, hints: bookingHints, onMarkTwoEngineer: isAdmin ? markTwoEngineer : undefined }}>
       <Tabs value={view} onValueChange={(v) => setView(v as any)} className="mb-4">
         <TabsList>
           <TabsTrigger value="grid" className="gap-1.5"><LayoutGrid className="h-3.5 w-3.5" /> Weekly Grid</TabsTrigger>
@@ -1412,6 +1416,7 @@ export default function WeeklyPlanner() {
               </button>
               {addFlagsOpen && addJobId && <div className="border-t p-3"><JobFlagsFields value={addFlags} onChange={setAddFlags} idPrefix="add" /></div>}
             </div>}
+            {addHint && <div role="status" className="p-2 text-sm text-muted-foreground">{addHint}</div>}
             {addClash && (
               <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-900 dark:text-amber-200">
                 {addClash}. You can still book it.

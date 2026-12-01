@@ -8,7 +8,7 @@ export const PLANNER_FEATURES: { key: PlannerFeature; label: string; description
   { key: "provisional", label: "Month-only (provisional) bookings and Look-ahead", description: "Book a job for a month without a day, and plan months ahead on the Look-ahead tab." },
   { key: "import", label: "Photo/paste import", description: "Turn a photo, spreadsheet or pasted lines into reviewed Planner entries." },
   { key: "flags", label: "Time and access flags", description: "Time window, call-ahead, access contact and notes on each job." },
-  { key: "clash", label: "Double-booking warning", description: "A gentle warning when a site is booked twice on a day or in a week." },
+  { key: "clash", label: "Double-booking warning", description: "Warn about overlapping engineer times or the same asset and service booked twice in a week." },
   { key: "tags", label: "Tags", description: "Coloured tags on jobs and a tag filter in the Job Pool." },
   { key: "cheatSheet", label: "Cheat sheet", description: "A quick reference page for everyone, edited by admins." },
   { key: "followUps", label: "Follow-up reminders", description: "Dated reminders on a job that show on the office dashboard when due." },

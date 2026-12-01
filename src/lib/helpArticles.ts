@@ -100,6 +100,7 @@ const RULES: SlugRule[] = [
   // the original tagline-free Viva logo, large numbers, 20mm QR and plain customer labels.
   { test: (p) => p.startsWith("/assets/"), slug: "assets.detail" },
   { test: (p) => p === "/engineers", slug: "engineers" },
+  // Planner guide covers timed clashes, linked-asset duplicates and quiet untimed hints.
   { test: (p) => p === "/planner", slug: "planner" },
   { test: (p) => p === "/cheat-sheet", slug: "cheat-sheet" },
   { test: (p) => p === "/leave", slug: "leave" },
@@ -136,6 +137,7 @@ const RULES: SlugRule[] = [
   // Company details is at the top of Documents: name, logo and colour saved together;
   // setup links use exact tabs/sections; saved branding (including Viva's default
   // logo) completes Step 1 without edits. Missing-field errors wait for Save/Next.
+  // Automatic emails: dispatch/certificate controls are inactive; saved choices are retained.
   { test: (p) => p === "/settings", slug: "settings" },
 
   { test: (p) => p === "/fleet", slug: "fleet" },

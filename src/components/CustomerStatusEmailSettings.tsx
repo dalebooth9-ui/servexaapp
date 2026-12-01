@@ -5,6 +5,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
+import { customerEmailOptionActive } from "@/lib/customerEmailOptions";
+
 const KEY = "customer_status_emails";
 const OPTIONS = [
   { id: "job_completed", label: "Send completion email to customer when a job is marked complete" },
@@ -26,6 +28,7 @@ export default function CustomerStatusEmailSettings() {
   }, []);
 
   const toggle = async (id: string, on: boolean) => {
+    if (!customerEmailOptionActive(id)) return;
     const next = { ...value, [id]: on };
     setValue(next);
     const { error } = await supabase.from("app_settings").upsert({ key: KEY, value: next as any }, { onConflict: "org_id,key" });
@@ -38,15 +41,17 @@ export default function CustomerStatusEmailSettings() {
       <CardHeader>
         <CardTitle>Automatic customer emails</CardTitle>
         <CardDescription>
-          Changing a job's status is internal only. Nothing goes to the customer unless you switch it on here.
+          Changing a job's status is internal only. Only the available options below can send automatically. Engineer dispatched and certificate issued emails are not active yet.
           You can always send manually with "Send to Customer" on the job.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {OPTIONS.map((o) => (
           <div key={o.id} className="flex items-center justify-between gap-4">
-            <Label htmlFor={`cse-${o.id}`} className="text-sm font-normal">{o.label}</Label>
-            <Switch id={`cse-${o.id}`} disabled={!loaded} checked={value[o.id] === true} onCheckedChange={(v) => toggle(o.id, v)} />
+            <div><Label htmlFor={`cse-${o.id}`} className="text-sm font-normal">{o.label}</Label>
+              {!customerEmailOptionActive(o.id) && <p className="text-xs text-muted-foreground">Coming soon, not active yet</p>}
+            </div>
+            <Switch id={`cse-${o.id}`} disabled={!loaded || !customerEmailOptionActive(o.id)} checked={value[o.id] === true} onCheckedChange={(v) => toggle(o.id, v)} />
           </div>
         ))}
       </CardContent>

@@ -1,3 +1,8 @@
+# Booking warnings and inactive email controls
+- [x] Narrow warnings to timed engineer overlap and linked-asset same-service duplicates; quiet untimed hints.
+- [x] Disable inactive dispatch/certificate options without changing saved values.
+- [x] Help updated; 48 focused tests passed. Actual email card checked with isolated retained values and no writes. Real session has engineer-only access: live office Planner warnings and Settings remain unverified. No publishing.
+
 # Roadmap
 
 ## PO customer review correction
